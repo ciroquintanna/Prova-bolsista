@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Quiz de Relatórios</title>
+    <!-- Carregando Tailwind CSS para estilização moderna e responsiva --><script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Estilos personalizados */
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f3f4f6;
+        }
+        .container {
+            max-width: 600px;
+        }
+        .answer-btn {
+            transition: all 0.2s ease-in-out;
+        }
+        .answer-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        }
+        /* Estilo para a opção selecionada */
+        .selected {
+            background-color: #e0e7ff; /* Indigo light */
+            border: 2px solid #4f46e5; /* Indigo dark */
+            font-weight: 600;
+        }
+        .cable-image {
+            object-fit: contain;
+            border-radius: 0.5rem;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1);
+            max-height: 250px;
+            width: auto;
+            margin-left: auto;
+            margin-right: auto;
+        }
+        /* Esconde a área do quiz até que o nome seja preenchido */
+        .quiz-content.hidden {
+            opacity: 0;
+            height: 0;
+            overflow: hidden;
+            padding: 0;
+            margin: 0;
+            transition: opacity 0.5s ease-in-out, height 0.5s ease-in-out;
+        }
+        .quiz-content.visible {
+            opacity: 1;
+            height: auto;
+        }
+        /* Estilo para escurecer a página */
+        .overlay {
+            z-index: 99; /* Alto z-index para ficar acima de tudo */
+            background-color: rgba(0, 0, 0, 0); /* Começa transparente */
+            transition: background-color 0.7s ease-in-out;
+            pointer-events: none;
+        }
+        .overlay.active {
+            background-color: rgba(0, 0, 0, 0.7); /* Escurece para 70% de opacidade */
+        }
+    </style>
+</head>
+<body class="flex items-center justify-center min-h-screen p-4">
+
+    <!-- Overlay de Escurecimento --><div id="overlay" class="fixed inset-0 overlay"></div>
+
+    <!-- Container Principal do Quiz (Z-index 100 para ficar acima do overlay) --><div id="quiz-container" class="container bg-white p-8 rounded-xl shadow-2xl w-full relative z-[100]">
+
+        <h1 class="text-3xl font-extrabold text-indigo-700 mb-6 text-center">Teste Técnico</h1>
+
+        <!-- Seção de Identificação do Usuário -->
+        <div id="user-identification" class="mb-6">
+            <label for="user-name" class="block text-lg font-medium text-gray-700 mb-2">Digite seu nome ou identificação:</label>
+            <input type="text" id="user-name" placeholder="Seu nome completo" class="w-full p-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 transition duration-150">
+        </div>
+
+        <!-- Conteúdo do Quiz (Visível apenas após digitar o nome) -->
+        <div id="quiz-content" class="quiz-content hidden">
+
+            <!-- Seção da Pergunta --><div id="question-area" class="mb-8">
+                <p class="text-xl font-semibold text-gray-800 mb-4" id="question-text"><!-- Texto da pergunta --></p>
+                
+                <img id="cable-img" 
+                    src="" 
+                    alt="Imagem do cabo para identificação." 
+                    onerror="this.onerror=null; this.src='https://placehold.co/600x200/B91C1C/FFFFFF?text=IMAGEM+NÃO+ENCONTRADA';"
+                    class="w-full h-auto cable-image transition duration-300">
+            </div>
+
+            <!-- Opções de Resposta --><div id="options-area" class="space-y-3">
+                <!-- As opções serão inseridas pelo JavaScript --></div>
+        </div>
+
+        <!-- Área de Status/Mensagem Final --><div id="status-message" class="mt-8 text-center text-sm font-semibold p-3 rounded-lg bg-gray-100 text-gray-600 hidden">
+            <!-- Mensagem de status (enviando/sucesso) ou a mensagem [CONCLUÍDO] aparecerá aqui --></div>
+
+        <!-- Botão de Envio/Próxima Pergunta -->
+        <button id="submit-btn" class="w-full mt-6 bg-indigo-500 text-white p-3 rounded-lg font-semibold transition duration-300 hover:bg-indigo-600 focus:outline-none focus:ring-4 focus:ring-indigo-300" disabled>
+            Enviar Resposta
+        </button>
+
+    </div>
+
+    <script>
+        // =========================================================================
+        // === CONFIGURAÇÃO DO GOOGLE FORMS (FINALIZADA!) ==========================
+        // =========================================================================
+        
+        // 1. ID DO FORMULÁRIO (Form ID)
+        const GOOGLE_FORM_ID = "1FAIpQLSflTUs1O-EZTPlYleAZtzQyCgXtvrQNVjt1O-2RjcmgyYcP3w"; 
+        
+        // 2. ENTRY IDs dos campos no Formulário
+        const QUESTION_ENTRY_ID = "entry.1111124374"; 
+        const ANSWER_ENTRY_ID = "entry.728796313"; 
+        const NAME_ENTRY_ID = "entry.879064583"; 
+
+        const FORM_ACTION_URL = `https://docs.google.com/forms/d/e/${GOOGLE_FORM_ID}/formResponse`;
+        
+        // =========================================================================
+        // === DADOS DO QUIZ =======================================================
+        // =========================================================================
+
+        const quizQuestions = [{
+            id: "Q1_HDMI", 
+            question: "Pergunta 1/2: Qual a aplicação principal desse cabo?",
+            imageSrc: "hdmi.jpg", 
+            options: [
+                { text: "Carregamento de dispositivos móveis de alta potência", id: 'A' },
+                { text: "Transmissão de áudio e vídeo em alta definição (HDMI)", id: 'B' }, 
+                { text: "Conexão de antenas de TV via cabo coaxial", id: 'C' },
+                { text: "Transmissão de dados em redes de computadores (Ethernet)", id: 'D' }
+            ]
+        },
+        { // NOVA PERGUNTA 2: VGA
+            id: "Q2_VGA", 
+            question: "Pergunta 2/2: Qual o principal uso para este conector?",
+            imageSrc: "vga.jpg", // Lembre-se de ter um arquivo 'vga.jpg' na mesma pasta.
+            options: [
+                { text: "Transmissão de dados em alta velocidade para discos rígidos externos.", id: 'A' },
+                { text: "Conexão de modems de internet via linha telefônica ou DSL.", id: 'B' }, 
+                { text: "Transmissão de sinal de vídeo analógico para monitores e projetores.", id: 'C' },
+                { text: "Carregamento de laptops e transmissão de dados digitais em um único cabo.", id: 'D' }
+            ]
+        }
+        ];
+
+        // Referências aos elementos do DOM
+        const optionsArea = document.getElementById('options-area');
+        const submitBtn = document.getElementById('submit-btn');
+        const statusMessage = document.getElementById('status-message');
+        const userNameInput = document.getElementById('user-name');
+        const quizContent = document.getElementById('quiz-content');
+        const questionTextElement = document.getElementById('question-text');
+        const cableImg = document.getElementById('cable-img');
+        const overlay = document.getElementById('overlay'); 
+        const userIdentification = document.getElementById('user-identification'); // Nova referência
+
+        // Estado do Quiz
+        let selectedOptionId = null;
+        let isSubmitted = false;
+        let currentQuestionIndex = 0; // Adicionado para rastrear a pergunta atual
+
+        // =========================================================================
+        // === FUNÇÕES DE LÓGICA ===================================================
+        // =========================================================================
+
+        // Função para carregar a pergunta na interface
+        function loadQuestion(index) {
+            // Resetar o estado para a nova pergunta
+            selectedOptionId = null;
+            isSubmitted = false;
+            currentQuestionIndex = index;
+            
+            // Remove o escurecimento ao carregar nova pergunta
+            overlay.classList.remove('active'); 
+
+            const currentQuestion = quizQuestions[currentQuestionIndex];
+            
+            // Garante que o conteúdo do quiz e identificação estão visíveis
+            quizContent.classList.remove('hidden');
+            userIdentification.classList.remove('hidden');
+            statusMessage.innerHTML = ''; // Limpa a mensagem final se estiver lá
+            statusMessage.classList.add('hidden'); // Oculta a área de status
+
+            // Atualizar UI
+            questionTextElement.textContent = currentQuestion.question;
+            cableImg.src = currentQuestion.imageSrc;
+            optionsArea.innerHTML = ''; // Limpa as opções anteriores
+            submitBtn.textContent = "Enviar Resposta";
+            submitBtn.disabled = true;
+            submitBtn.classList.remove('hidden'); // Garante que o botão de submissão está visível
+            
+            // Recriar as opções
+            currentQuestion.options.forEach(option => {
+                const button = document.createElement('button');
+                button.textContent = option.text;
+                button.setAttribute('data-id', option.id);
+                button.className = 'answer-btn w-full text-left bg-gray-100 text-gray-800 p-4 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 font-medium';
+                button.onclick = () => selectOption(button, option.id);
+                optionsArea.appendChild(button);
+            });
+        }
+        
+        // Função para verificar se o botão de envio deve ser ativado
+        function checkSubmissionReadiness() {
+            const userName = userNameInput.value.trim();
+            // Só permite enviar se houver uma opção selecionada E o nome preenchido.
+            submitBtn.disabled = !(selectedOptionId && userName);
+        }
+
+        // Função para selecionar/desselecionar uma opção
+        function selectOption(button, optionId) {
+            if (isSubmitted) return;
+
+            Array.from(optionsArea.children).forEach(btn => btn.classList.remove('selected', 'bg-indigo-100'));
+
+            button.classList.add('selected', 'bg-indigo-100');
+            selectedOptionId = optionId;
+            checkSubmissionReadiness(); 
+        }
+
+        // Função para lidar com a mudança no campo de nome
+        function handleNameChange() {
+            const userName = userNameInput.value.trim();
+            if (userName.length > 0) {
+                // Revela o quiz quando o nome é digitado
+                quizContent.classList.remove('hidden');
+                quizContent.classList.add('visible');
+            } else {
+                 quizContent.classList.remove('visible');
+                 quizContent.classList.add('hidden');
+            }
+        }
+
+        // Função para enviar os dados para o Google Sheets via Google Forms OU avançar a pergunta
+        async function submitResult() {
+            const userName = userNameInput.value.trim();
+            const currentQuestion = quizQuestions[currentQuestionIndex];
+            
+            // 1. Lógica para AVANÇAR para a próxima pergunta (se o texto for "Próxima Pergunta")
+            if (submitBtn.textContent === "Próxima Pergunta") {
+                currentQuestionIndex++;
+                if (currentQuestionIndex < quizQuestions.length) {
+                    loadQuestion(currentQuestionIndex);
+                }
+                return;
+            }
+
+            // 2. Lógica para ENVIAR a resposta
+            if (isSubmitted || !selectedOptionId || userName.length === 0) {
+                if (userName.length === 0) {
+                    statusMessage.classList.remove('hidden', 'bg-green-100', 'text-green-700', 'bg-gray-200', 'text-gray-800');
+                    statusMessage.classList.add('bg-red-100', 'text-red-700');
+                    statusMessage.textContent = "Por favor, digite seu nome antes de enviar.";
+                }
+                return;
+            }
+
+            isSubmitted = true;
+            
+            // Desabilita botões e mostra status de envio
+            Array.from(optionsArea.children).forEach(btn => btn.disabled = true);
+            userNameInput.disabled = true; // Desabilita o nome após o primeiro envio
+            submitBtn.disabled = true;
+            submitBtn.textContent = "Enviando...";
+            
+            statusMessage.classList.remove('hidden', 'bg-red-100', 'text-red-700', 'bg-green-100', 'text-green-700');
+            statusMessage.classList.add('bg-gray-200', 'text-gray-800');
+            statusMessage.textContent = "Aguarde, enviando sua resposta para o Google Sheets...";
+
+            // Prepara os dados para o formulário
+            const formData = new FormData();
+            formData.append(QUESTION_ENTRY_ID, currentQuestion.id);
+            formData.append(ANSWER_ENTRY_ID, selectedOptionId);
+            formData.append(NAME_ENTRY_ID, userName); 
+            
+            try {
+                // Envio dos dados
+                await fetch(FORM_ACTION_URL, {
+                    method: 'POST',
+                    body: formData,
+                    mode: 'no-cors' 
+                });
+
+                // Confirmação de envio bem-sucedido
+                
+                // Habilitar o botão para ir para a próxima pergunta/finalizar
+                if (currentQuestionIndex < quizQuestions.length - 1) {
+                    statusMessage.textContent = `RESPOSTA ${currentQuestionIndex + 1}/${quizQuestions.length} ENVIADA COM SUCESSO!`;
+                    statusMessage.classList.remove('bg-gray-200', 'text-gray-800');
+                    statusMessage.classList.add('bg-green-100', 'text-green-700');
+
+                    submitBtn.textContent = "Próxima Pergunta";
+                    submitBtn.disabled = false;
+                } else {
+                    // MUDANÇA: FINALIZAÇÃO, ESCURECIMENTO E TELA FINAL
+                    
+                    // 1. Escurece a página
+                    overlay.classList.add('active'); 
+                    
+                    // 2. Esconde os elementos do quiz (pergunta, opções, nome e botão de envio)
+                    quizContent.classList.add('hidden'); 
+                    userIdentification.classList.add('hidden'); 
+                    submitBtn.classList.add('hidden'); 
+
+                    // 3. Exibe a mensagem GRANDE e centralizada (usando o status-message)
+                    // Limpa classes de status anteriores
+                    statusMessage.classList.remove('hidden', 'bg-gray-100', 'text-gray-600', 'text-sm', 'bg-gray-200', 'text-gray-800', 'bg-green-100', 'text-green-700');
+                    
+                    // Adiciona classes para estilo final: GRANDE, CENTRALIZADO e IMPACTANTE
+                    statusMessage.classList.add('bg-white', 'p-10', 'text-center', 'shadow-none');
+                    
+                    // Usa innerHTML para a palavra grande e o subtexto
+                    const userNameDisplay = userName.length > 20 ? userName.substring(0, 20) + '...' : userName;
+                    
+                    statusMessage.innerHTML = `
+                        <p class="text-7xl font-black tracking-widest leading-none">
+                            <span class="bg-clip-text text-transparent bg-gradient-to-r from-indigo-500 to-purple-600">CONCLUÍDO</span>
+                        </p>
+                        <p class="mt-6 text-xl text-gray-500 font-semibold">
+                            Teste Realizado com Sucesso!
+                        </p>
+                    `;
+                }
+                
+            } catch (error) {
+                console.error("Erro ao enviar dados:", error);
+                statusMessage.textContent = "ERRO: Falha ao enviar a resposta. Tente novamente.";
+                statusMessage.classList.remove('bg-gray-200', 'text-gray-800');
+                statusMessage.classList.add('bg-red-100', 'text-red-700');
+                submitBtn.textContent = "Erro no Envio";
+            }
+        }
+
+        // Inicializar o Quiz
+        window.onload = () => {
+            loadQuestion(0);
+            submitBtn.onclick = submitResult;
+            userNameInput.addEventListener('input', handleNameChange);
+        };
+    </script>
+
+</body>
+</html>
